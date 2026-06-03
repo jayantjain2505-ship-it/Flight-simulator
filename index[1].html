@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GLOBAL AERO-TAXI: DESTINATION WORLD</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { overflow:hidden; background:#000; font-family:'Rajdhani',system-ui,sans-serif; cursor:crosshair; user-select:none; }
+  canvas#gameCanvas { display:block; position:absolute; top:0; left:0; }
+  .glass { background:rgba(8,12,28,0.7); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); border:1px solid rgba(255,255,255,0.1); }
+  .glass-accent { background:rgba(0,255,140,0.06); backdrop-filter:blur(14px); border:1px solid rgba(0,255,140,0.15); }
+  .font-orbit { font-family:'Orbitron',monospace; }
+  .font-raj { font-family:'Rajdhani',sans-serif; }
+  .text-glow { text-shadow:0 0 12px rgba(0,255,140,0.5); }
+  .text-glow-amber { text-shadow:0 0 12px rgba(255,180,0,0.6); }
+  .text-glow-red { text-shadow:0 0 12px rgba(255,60,60,0.7); }
+  .btn-accept { background:linear-gradient(135deg,rgba(0,255,140,0.2),rgba(0,180,255,0.15)); border:1px solid rgba(0,255,140,0.4); transition:all 0.3s; }
+  .btn-accept:hover { background:linear-gradient(135deg,rgba(0,255,140,0.4),rgba(0,180,255,0.3)); border-color:rgba(0,255,140,0.8); box-shadow:0 0 30px rgba(0,255,140,0.2); transform:scale(1.03); }
+  @keyframes pulse-ring { 0%,100%{opacity:0.4;transform:scale(1)} 50%{opacity:1;transform:scale(1.05)} }
+  @keyframes slide-in { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .anim-slide { animation:slide-in 0.6s ease-out forwards; }
+  .anim-blink { animation:blink 1s ease-in-out infinite; }
+  .comfort-bar { transition:width 0.5s ease; }
+  #loungeScreen, #resultScreen { transition:opacity 0.5s ease; }
+</style>
+</head>
+<body class="bg-black">
+<canvas id="gameCanvas"></canvas>
+
+<!-- ========== LOUNGE / PASSENGER REQUEST SCREEN ========== -->
+<div id="loungeScreen" class="absolute inset-0 z-50 flex items-center justify-center">
+  <div class="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80"></div>
+  <div class="relative glass rounded-3xl p-8 max-w-lg w-full mx-4 border border-white/10 shadow-2xl anim-slide">
+    <div class="text-center mb-2">
+      <div class="font-orbit text-xs tracking-[0.3em] text-emerald-400/70 mb-1">✈ INTERNATIONAL TERMINAL</div>
+      <h1 class="font-orbit text-2xl md:text-3xl font-black text-white tracking-wider">GLOBAL <span class="text-emerald-400">AERO-TAXI</span></h1>
+      <div class="font-orbit text-[10px] tracking-[0.5em] text-cyan-400/50 mt-1">DESTINATION WORLD</div>
+      <div class="w-32 h-px bg-gradient-to-r from-transparent via-emerald-400/40 to-transparent mx-auto mt-3"></div>
+    </div>
+    <div class="mt-6 glass-accent rounded-2xl p-5">
+      <div class="flex items-start gap-4">
+        <div class="text-5xl" id="npcEmoji">👤</div>
+        <div class="flex-1">
+          <div class="font-raj font-bold text-emerald-300 text-lg" id="npcName">Passenger</div>
+          <div class="text-white/40 text-xs font-orbit tracking-wider" id="npcTrait">BOARDING</div>
+          <div class="mt-2 text-white/90 text-sm leading-relaxed font-raj" id="npcDialogue">"Loading..."</div>
+        </div>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+      <div class="glass rounded-xl p-2">
+        <div class="text-white/40 text-[9px] font-orbit tracking-wider">DESTINATION</div>
+        <div class="text-white font-bold text-sm font-raj" id="flightDest">---</div>
+      </div>
+      <div class="glass rounded-xl p-2">
+        <div class="text-white/40 text-[9px] font-orbit tracking-wider">AIRPORT</div>
+        <div class="text-emerald-400 font-bold text-sm font-orbit" id="flightCode">---</div>
+      </div>
+      <div class="glass rounded-xl p-2">
+        <div class="text-white/40 text-[9px] font-orbit tracking-wider">DISTANCE</div>
+        <div class="text-cyan-400 font-bold text-sm font-raj" id="flightDist">--- nm</div>
+      </div>
+    </div>
+    <button id="acceptBtn" class="btn-accept w-full mt-5 py-3 rounded-xl font-orbit font-bold text-emerald-300 tracking-widest text-sm cursor-pointer">
+      ▶ ACCEPT FLIGHT
+    </button>
+    <div class="mt-3 text-center text-white/25 text-[10px] font-orbit tracking-wider">
+      W/S: PITCH · A/D: ROLL · SHIFT/CTRL: THROTTLE · V: VIEW
+    </div>
+  </div>
+</div>
+
+<!-- ========== HUD OVERLAY ========== -->
+<div id="hudOverlay" class="absolute inset-0 z-40 pointer-events-none hidden">
+  <!-- Top info bar -->
+  <div class="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-3">
+    <div class="glass rounded-xl px-4 py-1.5 flex items-center gap-3">
+      <span class="text-emerald-400 font-orbit text-[10px] tracking-wider" id="hudDest">DEST: ---</span>
+      <span class="w-px h-4 bg-white/10"></span>
+      <span class="text-cyan-400 font-orbit text-[10px] tracking-wider" id="hudDist">DIST: ---</span>
+      <span class="w-px h-4 bg-white/10"></span>
+      <span class="text-amber-400 font-orbit text-[10px] tracking-wider" id="hudPhase">EN ROUTE</span>
+    </div>
+  </div>
+  <!-- Landing mode alert -->
+  <div id="landingAlert" class="absolute top-14 left-1/2 -translate-x-1/2 hidden">
+    <div class="glass rounded-xl px-6 py-2 border-amber-500/30 border">
+      <span class="text-amber-400 font-orbit text-xs tracking-widest anim-blink">⚠ LANDING MODE ⚠</span>
+    </div>
+  </div>
+  <!-- Stall warning -->
+  <div id="stallWarn" class="absolute top-28 left-1/2 -translate-x-1/2 hidden">
+    <div class="rounded-xl px-6 py-2 bg-red-900/60 border border-red-500/50">
+      <span class="text-red-400 font-orbit text-xs tracking-widest anim-blink font-bold">✖ STALL WARNING ✖</span>
+    </div>
+  </div>
+  <!-- Bottom instrument panel -->
+  <div class="absolute bottom-0 left-0 right-0">
+    <div class="glass rounded-t-2xl mx-2 mb-0 p-3">
+      <div class="flex items-center justify-around gap-2 flex-wrap">
+        <!-- Artificial Horizon -->
+        <div class="flex flex-col items-center gap-1">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">ATTITUDE</div>
+          <canvas id="ahiCanvas" width="110" height="110" class="rounded-full border border-white/10"></canvas>
+        </div>
+        <!-- Altimeter -->
+        <div class="flex flex-col items-center gap-1 min-w-[80px]">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">ALT (FT)</div>
+          <div class="font-orbit text-2xl font-bold text-emerald-400 text-glow" id="hudAlt">0</div>
+          <div class="text-white/30 text-[9px] font-raj" id="hudVS">VS: 0 fpm</div>
+        </div>
+        <!-- Airspeed -->
+        <div class="flex flex-col items-center gap-1 min-w-[80px]">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">SPD (KTS)</div>
+          <div class="font-orbit text-2xl font-bold text-cyan-400" id="hudSpd">0</div>
+          <div class="flex items-center gap-1 mt-0.5">
+            <span class="text-white/30 text-[8px] font-orbit">THR</span>
+            <div class="w-14 h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
+              <div id="thrBar" class="h-full rounded-full transition-all duration-150" style="width:70%;background:linear-gradient(90deg,#00ccff,#00ff8c)"></div>
+            </div>
+            <span class="text-white/40 text-[9px] font-orbit" id="hudThr">70%</span>
+          </div>
+        </div>
+        <!-- Heading -->
+        <div class="flex flex-col items-center gap-1 min-w-[80px]">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">HEADING</div>
+          <div class="font-orbit text-2xl font-bold text-amber-400" id="hudHdg">000°</div>
+          <div class="text-white/30 text-[9px] font-raj" id="hudBrg">BRG: ---</div>
+        </div>
+        <!-- Rings / Progress -->
+        <div class="flex flex-col items-center gap-1 min-w-[70px]">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">RINGS</div>
+          <div class="font-orbit text-xl font-bold text-purple-400" id="hudRings">0/0</div>
+          <div class="text-white/30 text-[9px] font-raj" id="hudProg">0%</div>
+        </div>
+        <!-- Passenger Comfort -->
+        <div class="flex flex-col items-center gap-1 min-w-[100px]">
+          <div class="text-white/30 text-[8px] font-orbit tracking-widest">COMFORT</div>
+          <div class="w-24 h-3 bg-black/40 rounded-full overflow-hidden border border-white/10">
+            <div id="comfortBar" class="h-full rounded-full comfort-bar" style="width:100%;background:linear-gradient(90deg,#00ff8c,#00ccff)"></div>
+          </div>
+          <div class="font-orbit text-sm font-bold text-emerald-400" id="hudComfort">100%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== RESULT SCREEN ========== -->
+<div id="resultScreen" class="absolute inset-0 z-50 hidden flex items-center justify-center">
+  <div class="absolute inset-0 bg-black/70"></div>
+  <div class="relative glass rounded-3xl p-8 max-w-md w-full mx-4 border border-white/10 shadow-2xl anim-slide">
+    <div class="text-center">
+      <div id="resultIcon" class="text-6xl mb-2">✈️</div>
+      <h2 id="resultTitle" class="font-orbit text-2xl font-black text-white tracking-wider">FLIGHT COMPLETE</h2>
+      <div id="resultGrade" class="font-orbit text-6xl font-black text-emerald-400 text-glow mt-2">A+</div>
+    </div>
+    <div class="mt-5 space-y-2" id="resultDetails">
+    </div>
+    <button id="flyAgainBtn" class="btn-accept w-full mt-5 py-3 rounded-xl font-orbit font-bold text-emerald-300 tracking-widest text-sm cursor-pointer pointer-events-auto">
+      ▶ FLY AGAIN
+    </button>
+  </div>
+</div>
+
+<!-- ========== MAIN GAME ENGINE ========== -->
+<script>
+// =====================================================================
+// SECTION 1: CANVAS & CORE SETUP
+// =====================================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const ahiCanvas = document.getElementById('ahiCanvas');
+const ahiCtx = ahiCanvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// =====================================================================
+// SECTION 2: DESTINATION DATABASE
+// =====================================================================
+const DESTINATIONS = [
+  {
+    city:"Melbourne", country:"Australia", code:"MEL", icao:"YMML",
+    skyTop:"#0a0820", skyMid:"#1a2a5c", skyHorizon:"#ff6b35", skyGlow:"#ff9955",
+    groundFar:"#c4722f", groundNear:"#8B5A2B", oceanStrip:"#1a6090",
+    npc:{ name:"Bruce Mitchell", emoji:"🧔", trait:"ADVENTURER", dialogue:"\"G'day, Captain! I desperately need to get down to Melbourne, Australia! Got a meeting at Federation Square, mate. Let's fly!\"" },
+    flightDist:480, drawLandmark: drawHarbor
+  },
+  {
+    city:"Tokyo", country:"Japan", code:"HND", icao:"RJTT",
+    skyTop:"#1a0a30", skyMid:"#3a1a5e", skyHorizon:"#ff69b4", skyGlow:"#ff88cc",
+    groundFar:"#2a5a3a", groundNear:"#1a4a2a", oceanStrip:"#1a3a6a",
+    npc:{ name:"Yuki Tanaka", emoji:"👩", trait:"EXECUTIVE", dialogue:"\"Konnichiwa, Captain! Fly me to Tokyo, Japan! I have a presentation in Shibuya first thing tomorrow morning. Please, hurry!\"" },
+    flightDist:500, drawLandmark: drawFuji
+  },
+  {
+    city:"Paris", country:"France", code:"CDG", icao:"LFPG",
+    skyTop:"#0a1428", skyMid:"#1a3a6a", skyHorizon:"#87ceeb", skyGlow:"#aaddff",
+    groundFar:"#2a7a2a", groundNear:"#1a5a1a", oceanStrip:"#2a5a8a",
+    npc:{ name:"Pierre Dubois", emoji:"🎨", trait:"ARTIST", dialogue:"\"Bonjour, Capitaine! Destination: Paris, France! I must return to Montmartre before the gallery opens. En avant!\"" },
+    flightDist:460, drawLandmark: drawEiffel
+  },
+  {
+    city:"New York", country:"USA", code:"JFK", icao:"KJFK",
+    skyTop:"#05080f", skyMid:"#0f1a30", skyHorizon:"#ff8844", skyGlow:"#ffaa66",
+    groundFar:"#3a4a3a", groundNear:"#2a3a2a", oceanStrip:"#1a3050",
+    npc:{ name:"Sarah Chen", emoji:"👩‍💼", trait:"CEO", dialogue:"\"Hello, Captain. I need to be in New York, USA by tonight. JFK International, please. Time is money — let's move.\"" },
+    flightDist:520, drawLandmark: drawSkyline
+  },
+  {
+    city:"Dubai", country:"UAE", code:"DXB", icao:"OMDB",
+    skyTop:"#1a1a0a", skyMid:"#4a3a1a", skyHorizon:"#ffcc44", skyGlow:"#ffdd77",
+    groundFar:"#d4a84a", groundNear:"#c49030", oceanStrip:"#2a8aaa",
+    npc:{ name:"Ahmed Al-Rashid", emoji:"👔", trait:"VIP DIPLOMAT", dialogue:"\"As-salaam alaikum, Captain. Fly me to Dubai, UAE. I have an event at the Burj Al Arab this evening. Yalla!\"" },
+    flightDist:440, drawLandmark: drawBurj
+  },
+  {
+    city:"Rio de Janeiro", country:"Brazil", code:"GIG", icao:"SBGL",
+    skyTop:"#0a1a2a", skyMid:"#1a4a5a", skyHorizon:"#44ddaa", skyGlow:"#66eebb",
+    groundFar:"#1a8a3a", groundNear:"#0a6a2a", oceanStrip:"#0a5a9a",
+    npc:{ name:"Isabella Santos", emoji:"💃", trait:"PERFORMER", dialogue:"\"Olá, Capitão! Take me to Rio de Janeiro, Brazil! Carnival rehearsals start tomorrow and I cannot be late!\"" },
+    flightDist:490, drawLandmark: drawCorcovado
+  }
+];
+
+// =====================================================================
+// SECTION 3: GAME STATE
+// =====================================================================
+let gameState = 'PASSENGER_REQUEST';
+let currentDest = null;
+let gameTime = 0;
+let lastTime = 0;
+let viewMode = 'cockpit'; // 'cockpit' or 'chase'
+
+const aircraft = {
+  x:0, y:200, z:0,
+  pitch:0, roll:0, yaw:0,
+  speed:4.5, throttle:0.7,
+  vSpeed:0
+};
+
+let passengerComfort = 100;
+let ringsHit = 0;
+let ringsMissed = 0;
+let rings = [];
+let clouds = [];
+let stars = [];
+let shakeAmount = 0;
+let ringFlash = 0;
+let flightTimer = 0;
+let touchdownData = null;
+let landingStartZ = 0;
+let hasLanded = false;
+
+const ALT_FACTOR = 175;
+const SPD_FACTOR = 100;
+const FOV = 700;
+const PITCH_RATE = 1.0;
+const ROLL_RATE = 1.6;
+const MAX_SPEED = 6.2;
+const STALL_SPEED = 1.2;
+const DRAG = 0.008;
+const GRAVITY = 60;
+const RUNWAY_HALF_W = 4;
+const RUNWAY_LEN = 60;
+
+// =====================================================================
+// SECTION 4: INPUT HANDLING
+// =====================================================================
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(e.code==='KeyV') viewMode = viewMode==='cockpit'?'chase':'cockpit';
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// =====================================================================
+// SECTION 5: AUDIO SYSTEM
+// =====================================================================
+let audioCtx = null, engineOsc = null, engineGain = null, engineFilter = null;
+let windOsc = null, windGain = null;
+function initAudio() {
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    engineOsc = audioCtx.createOscillator();
+    engineOsc.type = 'sawtooth';
+    engineOsc.frequency.value = 75;
+    engineFilter = audioCtx.createBiquadFilter();
+    engineFilter.type = 'lowpass';
+    engineFilter.frequency.value = 180;
+    engineGain = audioCtx.createGain();
+    engineGain.gain.value = 0;
+    engineOsc.connect(engineFilter);
+    engineFilter.connect(engineGain);
+    engineGain.connect(audioCtx.destination);
+    engineOsc.start();
+    windOsc = audioCtx.createOscillator();
+    windOsc.type = 'sawtooth';
+    windOsc.frequency.value = 300;
+    const windFilter = audioCtx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 800;
+    windFilter.Q.value = 0.3;
+    windGain = audioCtx.createGain();
+    windGain.gain.value = 0;
+    windOsc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(audioCtx.destination);
+    windOsc.start();
+  } catch(e) {}
+}
+function updateAudio() {
+  if(!audioCtx) return;
+  const t = audioCtx.currentTime;
+  engineOsc.frequency.setTargetAtTime(55 + aircraft.throttle * 90, t, 0.1);
+  engineGain.gain.setTargetAtTime(0.02 + aircraft.throttle * 0.04, t, 0.1);
+  engineFilter.frequency.setTargetAtTime(120 + aircraft.throttle * 200, t, 0.1);
+  windGain.gain.setTargetAtTime(Math.min(0.03, aircraft.speed * 0.005), t, 0.1);
+  windOsc.frequency.setTargetAtTime(200 + aircraft.speed * 80, t, 0.1);
+}
+
+// =====================================================================
+// SECTION 6: 3D MATH & PROJECTION
+// =====================================================================
+function worldToScreen(wx, wy, wz) {
+  let dx = wx - aircraft.x;
+  let dy = wy - aircraft.y;
+  let dz = wz - aircraft.z;
+  const cy = Math.cos(aircraft.yaw), sy = Math.sin(aircraft.yaw);
+  let x1 = dx * cy - dz * sy;
+  let z1 = dx * sy + dz * cy;
+  let y1 = dy;
+  const cp = Math.cos(aircraft.pitch), sp = Math.sin(aircraft.pitch);
+  let x2 = x1;
+  let y2 = y1 * cp - z1 * sp;
+  let z2 = y1 * sp + z1 * cp;
+  const cr = Math.cos(-aircraft.roll), sr = Math.sin(-aircraft.roll);
+  let x3 = x2 * cr - y2 * sr;
+  let y3 = x2 * sr + y2 * cr;
+  let z3 = z2;
+  if(z3 < 0.5) return null;
+  return { x: W/2 + FOV * x3 / z3, y: H/2 - FOV * y3 / z3, s: FOV / z3, z: z3 };
+}
+
+// =====================================================================
+// SECTION 7: CLOUD & STAR SYSTEMS
+// =====================================================================
+function initClouds() {
+  clouds = [];
+  for(let i = 0; i < 70; i++) {
+    clouds.push(makeCloud(aircraft.z + Math.random() * 500));
+  }
+}
+function makeCloud(zBase) {
+  return {
+    x: aircraft.x + (Math.random()-0.5) * 400,
+    y: aircraft.y + (Math.random()-0.5) * 120 + 15,
+    z: zBase + Math.random() * 60,
+    w: 6 + Math.random() * 18,
+    h: 3 + Math.random() * 6,
+    puffs: Math.floor(2 + Math.random() * 3)
+  };
+}
+function updateClouds() {
+  clouds.forEach(c => {
+    if(c.z < aircraft.z - 60) {
+      Object.assign(c, makeCloud(aircraft.z + 200 + Math.random() * 350));
+    }
+  });
+}
+function initStars() {
+  stars = [];
+  for(let i = 0; i < 160; i++) {
+    stars.push({ ax: (Math.random()-0.5)*2.5, ay: Math.random()*1.2 + 0.1, b: Math.random(), t: Math.random()*Math.PI*2 });
+  }
+}
+
+// =====================================================================
+// SECTION 8: RING SYSTEM
+// =====================================================================
+function initRings() {
+  rings = [];
+  if(!currentDest) return;
+  const count = 10;
+  const spacing = (currentDest.flightDist * 0.7) / count;
+  for(let i = 0; i < count; i++) {
+    rings.push({
+      x: (Math.random()-0.5) * 50,
+      y: aircraft.y + (Math.random()-0.5) * 40,
+      z: 50 + i * spacing,
+      radius: 18 + Math.random() * 8,
+      passed: false
+    });
+  }
+}
+function checkRings(dt) {
+  // Scale detection zone with speed so fast aircraft don't skip rings
+  const detectRange = Math.max(8, aircraft.speed * 2);
+  rings.forEach(ring => {
+    if(ring.passed) return;
+    if(aircraft.z > ring.z - detectRange * 0.3 && aircraft.z < ring.z + detectRange) {
+      const dx = aircraft.x - ring.x;
+      const dy = aircraft.y - ring.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < ring.radius) {
+        ring.passed = true;
+        ringsHit++;
+        passengerComfort = Math.min(100, passengerComfort + 3);
+        ringFlash = 0.6;
+      }
+    }
+    if(aircraft.z > ring.z + detectRange && !ring.passed) {
+      ring.passed = true;
+      ringsMissed++;
+      passengerComfort = Math.max(0, passengerComfort - 12);
+      shakeAmount = Math.max(shakeAmount, 18);
+    }
+  });
+}
+
+// =====================================================================
+// SECTION 9: FLIGHT PHYSICS
+// =====================================================================
+function updatePhysics(dt) {
+  // Throttle
+  if(keys['ShiftLeft']||keys['ShiftRight']) aircraft.throttle = Math.min(1, aircraft.throttle + dt * 0.5);
+  if(keys['ControlLeft']||keys['ControlRight']) aircraft.throttle = Math.max(0, aircraft.throttle - dt * 0.5);
+
+  // Pitch input
+  if(keys['ArrowUp']||keys['KeyW']) aircraft.pitch += PITCH_RATE * dt;
+  if(keys['ArrowDown']||keys['KeyS']) aircraft.pitch -= PITCH_RATE * dt;
+  aircraft.pitch *= (1 - 2.5 * dt);
+  aircraft.pitch = Math.max(-1.2, Math.min(1.2, aircraft.pitch));
+
+  // Roll input
+  if(keys['ArrowLeft']||keys['KeyA']) aircraft.roll -= ROLL_RATE * dt;
+  if(keys['ArrowRight']||keys['KeyD']) aircraft.roll += ROLL_RATE * dt;
+  aircraft.roll *= (1 - 2.0 * dt);
+  aircraft.roll = Math.max(-1.4, Math.min(1.4, aircraft.roll));
+
+  // Yaw from coordinated roll
+  aircraft.yaw += Math.sin(aircraft.roll) * 0.6 * dt;
+
+  // Speed
+  const thrust = aircraft.throttle * 0.8;
+  const drag = DRAG * aircraft.speed * aircraft.speed;
+  aircraft.speed += (thrust - drag) * dt * 8;
+  aircraft.speed = Math.max(0.3, Math.min(MAX_SPEED, aircraft.speed));
+
+  // Vertical speed from pitch
+  const lift = aircraft.speed > STALL_SPEED ? 1 : aircraft.speed / STALL_SPEED;
+  aircraft.vSpeed = Math.sin(aircraft.pitch) * aircraft.speed * ALT_FACTOR * 50 * lift;
+
+  // Stall effect
+  if(aircraft.speed < STALL_SPEED) {
+    const stallFactor = 1 - (aircraft.speed / STALL_SPEED);
+    aircraft.vSpeed -= stallFactor * 3000;
+    shakeAmount = Math.max(shakeAmount, stallFactor * 20);
+  }
+
+  // Position update
+  aircraft.z += Math.cos(aircraft.yaw) * aircraft.speed * dt;
+  aircraft.x += Math.sin(aircraft.yaw) * aircraft.speed * dt;
+  aircraft.y += (aircraft.vSpeed / ALT_FACTOR / 60) * dt;
+
+  // Comfort penalties
+  if(Math.abs(aircraft.roll) > 0.5) passengerComfort = Math.max(0, passengerComfort - Math.abs(aircraft.roll) * 3 * dt);
+  if(Math.abs(aircraft.vSpeed) > 2000) passengerComfort = Math.max(0, passengerComfort - 2 * dt);
+
+  // Shake decay
+  shakeAmount *= (1 - 4 * dt);
+  if(shakeAmount < 0.1) shakeAmount = 0;
+  ringFlash = Math.max(0, ringFlash - dt * 2);
+
+  // Ground collision
+  if(aircraft.y <= 0.3 && !hasLanded) {
+    if(gameState === 'LANDING_PHASE') {
+      hasLanded = true;
+      handleLanding();
+    } else {
+      aircraft.y = 0.3;
+      if(aircraft.vSpeed < -300) {
+        hasLanded = true;
+        endFlight(false, 'CFIT - Controlled Flight Into Terrain');
+      } else {
+        aircraft.vSpeed = Math.max(0, aircraft.vSpeed);
+      }
+    }
+  }
+
+  // Altitude ceiling
+  if(aircraft.y > 350) { aircraft.y = 350; aircraft.vSpeed = Math.min(0, aircraft.vSpeed); }
+
+  flightTimer += dt;
+}
+
+// =====================================================================
+// SECTION 10: LANDING DETECTION
+// =====================================================================
+function handleLanding() {
+  aircraft.y = 0.3;
+  const rz = currentDest.flightDist;
+  const onRunway = Math.abs(aircraft.x) < RUNWAY_HALF_W + 2 &&
+                   aircraft.z >= rz - 5 && aircraft.z <= rz + RUNWAY_LEN + 10;
+  const vRate = Math.abs(aircraft.vSpeed);
+  const spd = aircraft.speed * SPD_FACTOR;
+  const cDev = Math.abs(aircraft.x);
+
+  if(!onRunway) {
+    endFlight(false, 'Landed outside runway boundaries — Off-field impact');
+    return;
+  }
+  if(vRate > 800) {
+    endFlight(false, 'Structural failure — Vertical rate: ' + Math.round(vRate) + ' fpm');
+    return;
+  }
+  if(spd > 220) {
+    endFlight(false, 'Runway overrun — Touchdown speed: ' + Math.round(spd) + ' kts');
+    return;
+  }
+
+  let score = 100;
+  if(vRate < 100) score += 25; else if(vRate < 200) score += 15; else if(vRate < 400) score += 0; else score -= 20;
+  const idealSpd = 145;
+  const sDev = Math.abs(spd - idealSpd);
+  if(sDev < 10) score += 15; else if(sDev < 25) score += 5; else score -= sDev * 0.5;
+  if(cDev < 1) score += 10; else if(cDev < 3) score += 5; else score -= cDev * 2;
+  score += ringsHit * 4;
+  score -= ringsMissed * 6;
+  score += passengerComfort * 0.3;
+
+  let grade;
+  if(score >= 130) grade = 'A+'; else if(score >= 110) grade = 'A'; else if(score >= 90) grade = 'B';
+  else if(score >= 70) grade = 'C'; else if(score >= 50) grade = 'D'; else grade = 'F';
+
+  touchdownData = { vRate: Math.round(vRate), speed: Math.round(spd), cDev: cDev.toFixed(1), grade, score: Math.round(score), ringsHit, ringsMissed, comfort: Math.round(passengerComfort), time: Math.round(flightTimer) };
+  endFlight(true, 'Successful landing');
+}
+
+function endFlight(success, reason) {
+  gameState = 'FLIGHT_LOG_LOGISTICS';
+  if(audioCtx) { engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3); windGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3); }
+  showResults(success, reason);
+}
+
+// =====================================================================
+// SECTION 11: STATE TRANSITIONS
+// =====================================================================
+function checkStateTransitions() {
+  if(!currentDest) return;
+  const distRemain = currentDest.flightDist - aircraft.z;
+  if(gameState === 'FLIGHT_SIMULATION' && distRemain < 160) {
+    gameState = 'LANDING_PHASE';
+    landingStartZ = aircraft.z;
+    document.getElementById('landingAlert').classList.remove('hidden');
+    document.getElementById('hudPhase').textContent = '⚠ LANDING';
+    document.getElementById('hudPhase').className = 'text-amber-400 font-orbit text-[10px] tracking-wider anim-blink';
+  }
+}
+
+// =====================================================================
+// SECTION 12: RENDERING PIPELINE
+// =====================================================================
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+
+  // Screen shake
+  if(shakeAmount > 0.5) {
+    ctx.translate((Math.random()-0.5)*shakeAmount, (Math.random()-0.5)*shakeAmount);
+  }
+
+  renderSkyGround();
+  renderGroundGrid();
+
+  // Collect and sort 3D renderables
+  const renderables = [];
+
+  // Clouds
+  clouds.forEach(c => {
+    const p = worldToScreen(c.x, c.y, c.z);
+    if(p && p.z > 0 && p.z < 600) renderables.push({ type:'cloud', d:c, p, z:p.z });
+  });
+
+  // Rings
+  if(gameState === 'FLIGHT_SIMULATION') {
+    rings.forEach((r,i) => {
+      if(r.passed) return;
+      const p = worldToScreen(r.x, r.y, r.z);
+      if(p && p.z > 0) renderables.push({ type:'ring', d:r, p, z:p.z, idx:i });
+    });
+  }
+
+  // Runway & Landmark
+  if(gameState === 'LANDING_PHASE' || (currentDest && currentDest.flightDist - aircraft.z < 250)) {
+    const rz = currentDest.flightDist;
+    const rp = worldToScreen(0, 0, rz + RUNWAY_LEN/2);
+    if(rp && rp.z > 0) renderables.push({ type:'runway', p:rp, z:rp.z });
+    // Landmark always drawn behind everything at distance
+    const lp = worldToScreen(55, 0, rz + 80);
+    const lz = lp ? lp.z : 9999;
+    renderables.push({ type:'landmark', z: Math.max(lz, 500) });
+  }
+
+  renderables.sort((a,b) => b.z - a.z);
+
+  renderables.forEach(item => {
+    switch(item.type) {
+      case 'cloud': drawCloud(item.d, item.p); break;
+      case 'ring': drawRing(item.d, item.p, item.idx); break;
+      case 'runway': drawRunway(); break;
+      case 'landmark': drawLandmarkWrapper(); break;
+    }
+  });
+
+  renderSpeedLines();
+  
+  // Next ring guidance arrow
+  if(gameState === 'FLIGHT_SIMULATION') {
+    const nextRing = rings.find(r => !r.passed);
+    if(nextRing) {
+      const rp = worldToScreen(nextRing.x, nextRing.y, nextRing.z);
+      if(rp && rp.z > 0) {
+        // Ring distance indicator at edge if off-screen
+        const margin = 50;
+        if(rp.x < margin || rp.x > W-margin || rp.y < margin || rp.y > H-margin) {
+          const angle = Math.atan2(rp.y - H/2, rp.x - W/2);
+          const edgeX = W/2 + Math.cos(angle) * (W/2 - 60);
+          const edgeY = H/2 + Math.sin(angle) * (H/2 - 80);
+          ctx.save();
+          ctx.translate(edgeX, edgeY);
+          ctx.rotate(angle);
+          ctx.fillStyle = 'rgba(0,255,140,0.5)';
+          ctx.beginPath();
+          ctx.moveTo(12, 0);
+          ctx.lineTo(-6, -6);
+          ctx.lineTo(-6, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.font = '10px Orbitron';
+          ctx.fillStyle = 'rgba(0,255,140,0.6)';
+          ctx.textAlign = 'center';
+          ctx.rotate(-angle);
+          ctx.fillText(Math.round(rp.z * 0.25) + 'nm', 0, -14);
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  if(viewMode === 'cockpit') renderCockpitFrame();
+  else renderChaseAircraft();
+
+  // Ring flash
+  if(ringFlash > 0) {
+    ctx.fillStyle = `rgba(0,255,140,${ringFlash * 0.15})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Speed & Altitude tapes
+  drawSpeedTape();
+  drawAltTape();
+  
+  // Landing crosshairs
+  if(gameState === 'LANDING_PHASE') drawLandingHUD();
+
+  renderVignette();
+  ctx.restore();
+}
+
+// --- Sky & Ground ---
+function renderSkyGround() {
+  if(!currentDest) {
+    ctx.fillStyle = '#0a0a1a';
+    ctx.fillRect(0,0,W,H);
+    return;
+  }
+  const d = currentDest;
+  ctx.save();
+  ctx.translate(W/2, H/2);
+  ctx.rotate(-aircraft.roll);
+  const ho = aircraft.pitch * FOV;
+
+  // Sky
+  const sg = ctx.createLinearGradient(0, -H*1.5, 0, ho);
+  sg.addColorStop(0, d.skyTop);
+  sg.addColorStop(0.5, d.skyMid);
+  sg.addColorStop(0.85, d.skyHorizon);
+  sg.addColorStop(1, d.skyGlow);
+  ctx.fillStyle = sg;
+  ctx.fillRect(-W*1.5, -H*2, W*3, H*2 + ho);
+
+  // Stars
+  stars.forEach(s => {
+    const alpha = (0.3 + 0.7 * (0.5 + 0.5*Math.sin(gameTime*1.5 + s.t))) * 0.6;
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.fillRect(s.ax * W * 0.5, -s.ay * H, 1.5, 1.5);
+  });
+
+  // Sun glow
+  const sunX = -W*0.25, sunY = ho - H*0.15;
+  const sunG = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, H*0.25);
+  sunG.addColorStop(0, 'rgba(255,255,200,0.35)');
+  sunG.addColorStop(0.3, 'rgba(255,220,150,0.12)');
+  sunG.addColorStop(1, 'rgba(255,200,100,0)');
+  ctx.fillStyle = sunG;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, H*0.25, 0, Math.PI*2);
+  ctx.fill();
+
+  // Ground
+  const gg = ctx.createLinearGradient(0, ho, 0, ho + H*2);
+  gg.addColorStop(0, d.groundFar);
+  gg.addColorStop(0.1, d.oceanStrip);
+  gg.addColorStop(0.15, d.groundFar);
+  gg.addColorStop(1, d.groundNear);
+  ctx.fillStyle = gg;
+  ctx.fillRect(-W*1.5, ho, W*3, H*3);
+
+  // Horizon haze band (atmospheric scattering)
+  const hzG = ctx.createLinearGradient(0, ho - 30, 0, ho + 40);
+  hzG.addColorStop(0, 'rgba(255,255,255,0)');
+  hzG.addColorStop(0.35, 'rgba(255,240,220,0.06)');
+  hzG.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+  hzG.addColorStop(0.65, 'rgba(255,240,220,0.05)');
+  hzG.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hzG;
+  ctx.fillRect(-W*1.5, ho - 30, W*3, 70);
+
+  // Atmospheric color gradient on ground near horizon
+  const atmG = ctx.createLinearGradient(0, ho, 0, ho + H*0.4);
+  atmG.addColorStop(0, 'rgba(180,200,220,0.08)');
+  atmG.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = atmG;
+  ctx.fillRect(-W*1.5, ho, W*3, H*0.4);
+
+  ctx.restore();
+}
+
+// --- Ground Grid ---
+function renderGroundGrid() {
+  // Adaptive spacing based on altitude for best visual effect
+  const altFactor = Math.max(1, aircraft.y / 50);
+  const spacing = Math.max(15, 25 * altFactor);
+  const range = 14;
+  const bx = Math.round(aircraft.x / spacing) * spacing;
+  const bz = Math.round(aircraft.z / spacing) * spacing;
+
+  ctx.lineWidth = 1;
+
+  // Z-parallel lines (perspective lines running into distance)
+  for(let i = -range; i <= range; i++) {
+    const wx = bx + i * spacing;
+    const pts = [];
+    for(let j = 1; j <= range * 3; j++) {
+      const wz = bz + j * spacing;
+      const p = worldToScreen(wx, 0, wz);
+      if(p && p.y < H + 50 && p.y > -50 && p.x > -200 && p.x < W+200) pts.push(p);
+    }
+    if(pts.length > 1) {
+      const grad = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[pts.length-1].x, pts[pts.length-1].y);
+      grad.addColorStop(0, 'rgba(255,255,255,0.06)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.0)');
+      ctx.strokeStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for(let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      ctx.stroke();
+    }
+  }
+
+  // X-parallel lines (horizontal lines at increasing distance)
+  for(let j = 1; j <= range * 3; j++) {
+    const wz = bz + j * spacing;
+    const p1 = worldToScreen(bx - range * spacing, 0, wz);
+    const p2 = worldToScreen(bx + range * spacing, 0, wz);
+    if(p1 && p2) {
+      const alpha = Math.max(0.005, 0.06 * (1 - j / (range*3)));
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+  }
+
+  // Water/terrain patches for visual variety during landing
+  if(aircraft.y < 60 && currentDest) {
+    for(let i = -3; i <= 3; i++) {
+      for(let j = 2; j <= 8; j++) {
+        const px = bx + i * spacing * 2;
+        const pz = bz + j * spacing * 2;
+        const hash = Math.abs(Math.sin(px * 12.9898 + pz * 78.233) * 43758.5453) % 1;
+        if(hash > 0.6) {
+          const p = worldToScreen(px, 0.05, pz);
+          if(p && p.z > 5 && p.z < 200) {
+            const patchSz = spacing * p.s * 1.5;
+            ctx.fillStyle = hash > 0.8 ? 'rgba(30,80,140,0.06)' : 'rgba(40,90,30,0.04)';
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, patchSz, patchSz * 0.4, 0, 0, Math.PI*2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+}
+
+// --- Cloud Drawing ---
+function drawCloud(c, p) {
+  const sz = c.w * p.s;
+  if(sz < 0.5 || sz > 600) return;
+  const alpha = Math.min(0.7, Math.max(0.05, 1 - p.z / 500)) * 0.8;
+  // Speed stretch effect - clouds elongate along motion axis at high speed
+  const speedFactor = Math.min(2.5, 1 + (aircraft.speed - 3) * 0.3);
+  const stretchX = speedFactor;
+  for(let i = 0; i < c.puffs; i++) {
+    const ox = (i - c.puffs/2) * sz * 0.4;
+    const oy = Math.sin(i * 1.5) * sz * 0.08;
+    const rw = sz * (0.5 + i*0.05) * stretchX;
+    const rh = sz * (0.22 + i*0.02) / Math.max(1, speedFactor * 0.6);
+    const cg = ctx.createRadialGradient(p.x+ox, p.y+oy, 0, p.x+ox, p.y+oy, rw);
+    cg.addColorStop(0, `rgba(255,255,255,${alpha * 0.55})`);
+    cg.addColorStop(0.5, `rgba(235,245,255,${alpha * 0.2})`);
+    cg.addColorStop(1, `rgba(200,220,255,0)`);
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.ellipse(p.x+ox, p.y+oy, rw, rh, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+  // Close clouds get a motion streak at very high speed
+  if(p.z < 50 && aircraft.speed > 4) {
+    const streakAlpha = alpha * 0.08 * (aircraft.speed - 4);
+    ctx.strokeStyle = `rgba(255,255,255,${streakAlpha})`;
+    ctx.lineWidth = sz * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(p.x - sz * 1.5, p.y);
+    ctx.lineTo(p.x + sz * 1.5, p.y);
+    ctx.stroke();
+  }
+}
+
+// --- Ring Drawing ---
+function drawRing(r, p, idx) {
+  const rad = r.radius * p.s;
+  if(rad < 3 || rad > 800) return;
+  const pulse = 0.6 + 0.4 * Math.sin(gameTime * 4 + idx * 0.7);
+  const alpha = Math.min(1, Math.max(0.2, 1 - p.z / 300));
+
+  // Outer glow
+  ctx.strokeStyle = `rgba(0,255,140,${alpha * 0.15 * pulse})`;
+  ctx.lineWidth = rad * 0.2;
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, rad, rad * 0.35, 0, 0, Math.PI*2);
+  ctx.stroke();
+
+  // Main ring
+  ctx.strokeStyle = `rgba(0,255,180,${alpha * 0.7 * pulse})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, rad, rad * 0.35, 0, 0, Math.PI*2);
+  ctx.stroke();
+
+  // Inner bright ring
+  ctx.strokeStyle = `rgba(180,255,220,${alpha * 0.5 * pulse})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, rad * 0.92, rad * 0.32, 0, 0, Math.PI*2);
+  ctx.stroke();
+
+  // Center diamond marker
+  ctx.fillStyle = `rgba(0,255,140,${alpha * 0.3})`;
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - 5);
+  ctx.lineTo(p.x + 4, p.y);
+  ctx.lineTo(p.x, p.y + 5);
+  ctx.lineTo(p.x - 4, p.y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// --- Runway Drawing ---
+function drawRunway() {
+  if(!currentDest) return;
+  const rz = currentDest.flightDist;
+
+  // Approach lights
+  for(let i = 1; i <= 8; i++) {
+    const lz = rz - i * 5;
+    for(let side = -1; side <= 1; side += 2) {
+      const lp = worldToScreen(side * 2, 0.1, lz);
+      if(lp) {
+        const sz = Math.max(1.5, 4 * lp.s);
+        ctx.fillStyle = i <= 3 ? 'rgba(255,60,60,0.8)' : 'rgba(255,255,200,0.7)';
+        ctx.beginPath();
+        ctx.arc(lp.x, lp.y, sz, 0, Math.PI*2);
+        ctx.fill();
+        // Glow
+        const glG = ctx.createRadialGradient(lp.x, lp.y, 0, lp.x, lp.y, sz*3);
+        glG.addColorStop(0, i <= 3 ? 'rgba(255,60,60,0.3)' : 'rgba(255,255,200,0.2)');
+        glG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glG;
+        ctx.beginPath();
+        ctx.arc(lp.x, lp.y, sz*3, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Runway surface corners
+  const c = [
+    worldToScreen(-RUNWAY_HALF_W, 0.05, rz),
+    worldToScreen(RUNWAY_HALF_W, 0.05, rz),
+    worldToScreen(RUNWAY_HALF_W, 0.05, rz + RUNWAY_LEN),
+    worldToScreen(-RUNWAY_HALF_W, 0.05, rz + RUNWAY_LEN)
+  ];
+  if(c.every(p => p)) {
+    ctx.fillStyle = '#2a2a2a';
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    ctx.lineTo(c[1].x, c[1].y);
+    ctx.lineTo(c[2].x, c[2].y);
+    ctx.lineTo(c[3].x, c[3].y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Edge lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y); ctx.lineTo(c[3].x, c[3].y);
+    ctx.moveTo(c[1].x, c[1].y); ctx.lineTo(c[2].x, c[2].y);
+    ctx.stroke();
+
+    // Center dashes
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8,12]);
+    const cl1 = worldToScreen(0, 0.1, rz);
+    const cl2 = worldToScreen(0, 0.1, rz + RUNWAY_LEN);
+    if(cl1 && cl2) {
+      ctx.beginPath();
+      ctx.moveTo(cl1.x, cl1.y);
+      ctx.lineTo(cl2.x, cl2.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  // Threshold markings
+  for(let i = -3; i <= 3; i++) {
+    if(i === 0) continue;
+    const tp1 = worldToScreen(i * 0.8, 0.1, rz);
+    const tp2 = worldToScreen(i * 0.8, 0.1, rz + 4);
+    if(tp1 && tp2) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = Math.max(1, 3 * (tp1.s || 0.5));
+      ctx.beginPath();
+      ctx.moveTo(tp1.x, tp1.y);
+      ctx.lineTo(tp2.x, tp2.y);
+      ctx.stroke();
+    }
+  }
+
+  // Runway code label
+  const labelP = worldToScreen(0, 0.1, rz + 8);
+  if(labelP && labelP.s > 0.02) {
+    const fs = Math.max(8, Math.min(28, 14 * labelP.s));
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.font = `bold ${fs}px Orbitron, monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(currentDest.code + ' / ' + currentDest.icao, labelP.x, labelP.y);
+  }
+
+  // PAPI lights (glide slope indicator)
+  const idealGlide = 3 * Math.PI / 180;
+  const distToThresh = Math.max(1, currentDest.flightDist - aircraft.z);
+  const idealAlt = Math.tan(idealGlide) * distToThresh;
+  const aboveGlide = aircraft.y > idealAlt;
+  for(let i = 0; i < 4; i++) {
+    const pp = worldToScreen(-RUNWAY_HALF_W - 2, 0.3, rz + 2 + i * 1.5);
+    if(pp) {
+      const sz = Math.max(2, 5 * pp.s);
+      const isRed = (aboveGlide && i < 2) || (!aboveGlide);
+      const isWhite = aboveGlide;
+      ctx.fillStyle = (i < 2 ? (aboveGlide ? '#ff3333' : '#ff3333') : (aboveGlide ? '#ffffff' : '#ff3333'));
+      // Correct PAPI: 2 red 2 white = on glide, all red = too low, all white = too high
+      const altRatio = aircraft.y / Math.max(0.1, idealAlt);
+      let color;
+      if(altRatio > 1.3) color = '#ffffff'; // too high - all white
+      else if(altRatio > 1.05) color = i < 2 ? '#ffffff' : '#ff3333'; // slightly high
+      else if(altRatio > 0.8) color = i < 2 ? '#ff3333' : '#ffffff'; // on glide
+      else color = '#ff3333'; // too low - all red
+      if(altRatio > 1.15 && i >= 2) color = '#ffffff';
+      if(altRatio < 0.85) color = '#ff3333';
+      if(altRatio >= 0.85 && altRatio <= 1.15) color = i < 2 ? '#ff3333' : '#ffffff';
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, sz, 0, Math.PI*2);
+      ctx.fill();
+      const papiGlow = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, sz*2.5);
+      papiGlow.addColorStop(0, color === '#ffffff' ? 'rgba(255,255,255,0.3)' : 'rgba(255,60,60,0.3)');
+      papiGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = papiGlow;
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, sz*2.5, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+}
+
+// --- Landmark Silhouettes ---
+function drawLandmarkWrapper() {
+  if(!currentDest || !currentDest.drawLandmark) return;
+  currentDest.drawLandmark(ctx);
+}
+
+function drawHarbor(ctx) {
+  const bx = 50, bz = currentDest.flightDist + 80;
+  const p = worldToScreen(bx, 0, bz);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3, p.s) * 40;
+  ctx.fillStyle = 'rgba(30,30,50,0.5)';
+  ctx.strokeStyle = 'rgba(60,60,90,0.5)';
+  ctx.lineWidth = 2;
+  // Bridge arch
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*2, p.y);
+  ctx.quadraticCurveTo(p.x, p.y - s*1.5, p.x + s*2, p.y);
+  ctx.stroke();
+  // Bridge deck
+  ctx.fillRect(p.x - s*2, p.y - s*0.1, s*4, s*0.15);
+  // Pylons
+  ctx.fillRect(p.x - s*1.8, p.y - s*0.7, s*0.12, s*0.7);
+  ctx.fillRect(p.x + s*1.7, p.y - s*0.7, s*0.12, s*0.7);
+  // Buildings behind
+  for(let i = 0; i < 6; i++) {
+    const bh = s * (0.3 + Math.random()*0.6);
+    const bw = s * 0.2;
+    ctx.fillRect(p.x - s + i * s*0.4, p.y - bh, bw, bh);
+  }
+}
+
+function drawFuji(ctx) {
+  const fx = 60, fz = currentDest.flightDist + 120;
+  const p = worldToScreen(fx, 0, fz);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3.5, p.s) * 50;
+  // Mountain body
+  ctx.fillStyle = 'rgba(50,40,80,0.5)';
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*2.5, p.y);
+  ctx.lineTo(p.x - s*0.3, p.y - s*2);
+  ctx.lineTo(p.x + s*0.3, p.y - s*2);
+  ctx.lineTo(p.x + s*2.5, p.y);
+  ctx.closePath();
+  ctx.fill();
+  // Snow cap
+  ctx.fillStyle = 'rgba(220,220,245,0.4)';
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*0.5, p.y - s*1.6);
+  ctx.lineTo(p.x, p.y - s*2);
+  ctx.lineTo(p.x + s*0.5, p.y - s*1.6);
+  ctx.closePath();
+  ctx.fill();
+  // Mist
+  ctx.fillStyle = 'rgba(200,180,220,0.1)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y - s*0.8, s*2, s*0.3, 0, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawEiffel(ctx) {
+  const ex = -40, ez = currentDest.flightDist + 60;
+  const p = worldToScreen(ex, 0, ez);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3, p.s) * 35;
+  ctx.strokeStyle = 'rgba(80,70,60,0.6)';
+  ctx.fillStyle = 'rgba(70,60,50,0.4)';
+  ctx.lineWidth = 2;
+  // Main structure
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*0.8, p.y);
+  ctx.lineTo(p.x - s*0.15, p.y - s*2);
+  ctx.lineTo(p.x - s*0.05, p.y - s*3);
+  ctx.lineTo(p.x + s*0.05, p.y - s*3);
+  ctx.lineTo(p.x + s*0.15, p.y - s*2);
+  ctx.lineTo(p.x + s*0.8, p.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Cross bars
+  for(let t = 0.25; t < 0.8; t += 0.18) {
+    const y = p.y - s*3*t;
+    const w = s*0.8*(1-t)*1.1;
+    ctx.beginPath();
+    ctx.moveTo(p.x-w, y);
+    ctx.lineTo(p.x+w, y);
+    ctx.stroke();
+  }
+  // Antenna
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - s*3);
+  ctx.lineTo(p.x, p.y - s*3.5);
+  ctx.stroke();
+}
+
+function drawSkyline(ctx) {
+  const sx = 50, sz = currentDest.flightDist + 70;
+  const p = worldToScreen(sx, 0, sz);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3, p.s) * 30;
+  ctx.fillStyle = 'rgba(20,25,40,0.5)';
+  const heights = [1.2, 1.8, 2.5, 1.4, 2.0, 1.6, 2.8, 1.3, 1.9, 1.5, 2.2];
+  heights.forEach((h, i) => {
+    const bw = s * 0.25;
+    ctx.fillRect(p.x - s*1.5 + i * s*0.3, p.y - s*h, bw, s*h);
+    // Window dots
+    ctx.fillStyle = 'rgba(255,220,100,0.15)';
+    for(let wy = 0; wy < h*s - 3; wy += 4) {
+      ctx.fillRect(p.x - s*1.5 + i*s*0.3 + 2, p.y - wy - 3, 2, 1.5);
+    }
+    ctx.fillStyle = 'rgba(20,25,40,0.5)';
+  });
+}
+
+function drawBurj(ctx) {
+  const bx = -50, bz = currentDest.flightDist + 90;
+  const p = worldToScreen(bx, 0, bz);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3, p.s) * 40;
+  ctx.fillStyle = 'rgba(80,70,50,0.4)';
+  ctx.strokeStyle = 'rgba(100,90,70,0.5)';
+  ctx.lineWidth = 2;
+  // Main spire
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*0.4, p.y);
+  ctx.lineTo(p.x - s*0.15, p.y - s*1.5);
+  ctx.lineTo(p.x - s*0.05, p.y - s*2.5);
+  ctx.lineTo(p.x, p.y - s*3.5);
+  ctx.lineTo(p.x + s*0.05, p.y - s*2.5);
+  ctx.lineTo(p.x + s*0.15, p.y - s*1.5);
+  ctx.lineTo(p.x + s*0.4, p.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Surrounding buildings
+  ctx.fillStyle = 'rgba(60,50,40,0.3)';
+  ctx.fillRect(p.x - s*1.5, p.y - s*0.8, s*0.3, s*0.8);
+  ctx.fillRect(p.x + s*1, p.y - s*1, s*0.3, s*1);
+}
+
+function drawCorcovado(ctx) {
+  const cx = 55, cz = currentDest.flightDist + 80;
+  const p = worldToScreen(cx, 0, cz);
+  if(!p || p.z < 5) return;
+  const s = Math.min(3, p.s) * 35;
+  // Mountain
+  ctx.fillStyle = 'rgba(20,60,30,0.5)';
+  ctx.beginPath();
+  ctx.moveTo(p.x - s*2, p.y);
+  ctx.quadraticCurveTo(p.x, p.y - s*2, p.x + s*2.5, p.y);
+  ctx.closePath();
+  ctx.fill();
+  // Christ statue silhouette
+  ctx.fillStyle = 'rgba(200,200,200,0.4)';
+  const top = p.y - s*2;
+  ctx.fillRect(p.x - s*0.04, top - s*0.6, s*0.08, s*0.6);
+  // Arms
+  ctx.fillRect(p.x - s*0.5, top - s*0.5, s*1, s*0.06);
+  // Head
+  ctx.beginPath();
+  ctx.arc(p.x, top - s*0.65, s*0.08, 0, Math.PI*2);
+  ctx.fill();
+}
+
+// --- Speed Lines ---
+function renderSpeedLines() {
+  if(aircraft.speed < 3.5) return;
+  const intensity = (aircraft.speed - 3.5) / 2.5;
+  const numLines = Math.floor(intensity * 25);
+  ctx.lineWidth = 1;
+  for(let i = 0; i < numLines; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const innerR = 60 + Math.random() * 200;
+    const outerR = innerR + 60 + Math.random() * 250 * intensity;
+    const alpha = intensity * 0.05 * Math.random();
+    ctx.strokeStyle = `rgba(200,220,255,${alpha})`;
+    ctx.beginPath();
+    ctx.moveTo(W/2 + Math.cos(angle)*innerR, H/2 + Math.sin(angle)*innerR);
+    ctx.lineTo(W/2 + Math.cos(angle)*outerR, H/2 + Math.sin(angle)*outerR);
+    ctx.stroke();
+  }
+  // Radial blur at extreme speed
+  if(aircraft.speed > 5) {
+    const blurIntensity = (aircraft.speed - 5) / 1.2;
+    const blurG = ctx.createRadialGradient(W/2, H/2, W*0.15, W/2, H/2, W*0.55);
+    blurG.addColorStop(0, 'rgba(0,0,0,0)');
+    blurG.addColorStop(1, `rgba(180,200,255,${blurIntensity * 0.04})`);
+    ctx.fillStyle = blurG;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// --- Cockpit Frame ---
+function renderCockpitFrame() {
+  ctx.fillStyle = '#0d0d18';
+  // Top
+  ctx.fillRect(0, 0, W, 22);
+  // Left pillar
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(55, 0); ctx.lineTo(35, H); ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
+  // Right pillar
+  ctx.beginPath();
+  ctx.moveTo(W, 0); ctx.lineTo(W-55, 0); ctx.lineTo(W-35, H); ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+  // Center strut
+  ctx.fillRect(W/2 - 2, 0, 4, 26);
+  // Dashboard bottom
+  ctx.fillRect(0, H - 10, W, 10);
+  // Reflections
+  ctx.fillStyle = 'rgba(100,150,220,0.015)';
+  ctx.fillRect(55, 22, W/2 - 57, H - 32);
+  // HUD projected crosshair
+  ctx.strokeStyle = 'rgba(0,255,140,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(W/2 - 20, H/2);
+  ctx.lineTo(W/2 - 8, H/2);
+  ctx.moveTo(W/2 + 8, H/2);
+  ctx.lineTo(W/2 + 20, H/2);
+  ctx.moveTo(W/2, H/2 - 20);
+  ctx.lineTo(W/2, H/2 - 8);
+  ctx.moveTo(W/2, H/2 + 8);
+  ctx.lineTo(W/2, H/2 + 20);
+  ctx.stroke();
+  // Center dot
+  ctx.fillStyle = 'rgba(0,255,140,0.5)';
+  ctx.beginPath();
+  ctx.arc(W/2, H/2, 2, 0, Math.PI*2);
+  ctx.fill();
+  
+  // Flight Path Vector (velocity vector indicator - shows where aircraft is actually going)
+  const fpvX = W/2 - Math.sin(aircraft.roll) * aircraft.vSpeed * 0.003;
+  const fpvY = H/2 + aircraft.pitch * 80 - (aircraft.vSpeed * 0.008);
+  ctx.strokeStyle = 'rgba(0,255,140,0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(fpvX, fpvY, 8, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(fpvX - 16, fpvY);
+  ctx.lineTo(fpvX - 8, fpvY);
+  ctx.moveTo(fpvX + 8, fpvY);
+  ctx.lineTo(fpvX + 16, fpvY);
+  ctx.moveTo(fpvX, fpvY - 8);
+  ctx.lineTo(fpvX, fpvY - 14);
+  ctx.stroke();
+}
+
+// --- Chase View Aircraft ---
+function renderChaseAircraft() {
+  const cx = W/2, cy = H * 0.52;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(aircraft.roll * 0.3);
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.beginPath();
+  ctx.ellipse(2, 12, 30, 5, 0, 0, Math.PI*2);
+  ctx.fill();
+  // Fuselage
+  const fGrad = ctx.createLinearGradient(0, -25, 0, 25);
+  fGrad.addColorStop(0, '#e0e0e0');
+  fGrad.addColorStop(0.5, '#c8c8c8');
+  fGrad.addColorStop(1, '#a0a0a0');
+  ctx.fillStyle = fGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6, 22, 0, 0, Math.PI*2);
+  ctx.fill();
+  // Wings
+  ctx.fillStyle = '#b0b0b0';
+  ctx.beginPath();
+  ctx.moveTo(-48, 4);
+  ctx.lineTo(-5, -4);
+  ctx.lineTo(5, -4);
+  ctx.lineTo(48, 4);
+  ctx.lineTo(44, 8);
+  ctx.lineTo(0, 2);
+  ctx.lineTo(-44, 8);
+  ctx.closePath();
+  ctx.fill();
+  // Tail H-stab
+  ctx.fillStyle = '#b8b8b8';
+  ctx.beginPath();
+  ctx.moveTo(-16, 20);
+  ctx.lineTo(0, 14);
+  ctx.lineTo(16, 20);
+  ctx.lineTo(14, 22);
+  ctx.lineTo(0, 18);
+  ctx.lineTo(-14, 22);
+  ctx.closePath();
+  ctx.fill();
+  // Vertical stabilizer
+  ctx.fillStyle = '#c0c0c0';
+  ctx.beginPath();
+  ctx.moveTo(-1, 22);
+  ctx.lineTo(0, 6);
+  ctx.lineTo(4, 22);
+  ctx.closePath();
+  ctx.fill();
+  // Engine glow
+  const eAlpha = aircraft.throttle * 0.5;
+  ctx.fillStyle = `rgba(255,180,60,${eAlpha})`;
+  ctx.beginPath();
+  ctx.ellipse(-18, 8, 2, 3 + aircraft.throttle*4, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(18, 8, 2, 3 + aircraft.throttle*4, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Crosshair
+  ctx.strokeStyle = 'rgba(0,255,140,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(W/2-15, H/2); ctx.lineTo(W/2-5, H/2);
+  ctx.moveTo(W/2+5, H/2); ctx.lineTo(W/2+15, H/2);
+  ctx.moveTo(W/2, H/2-15); ctx.lineTo(W/2, H/2-5);
+  ctx.moveTo(W/2, H/2+5); ctx.lineTo(W/2, H/2+15);
+  ctx.stroke();
+}
+
+// --- Speed Tape on canvas ---
+function drawSpeedTape() {
+  const tapeX = viewMode === 'cockpit' ? 62 : 12;
+  const tapeH = Math.min(250, H * 0.35);
+  const tapeY = H/2 - tapeH/2;
+  const tapeW = 42;
+  
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(tapeX, tapeY, tapeW, tapeH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeRect(tapeX, tapeY, tapeW, tapeH);
+  
+  const spd = aircraft.speed * SPD_FACTOR;
+  const pxPerKt = tapeH / 200;
+  
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(tapeX, tapeY, tapeW, tapeH);
+  ctx.clip();
+  
+  ctx.font = '8px Orbitron';
+  ctx.textAlign = 'left';
+  
+  const stepSize = 20;
+  const baseSpd = Math.round(spd / stepSize) * stepSize;
+  
+  for(let s = baseSpd - stepSize * 8; s <= baseSpd + stepSize * 8; s += stepSize) {
+    if(s < 0) continue;
+    const py = H/2 - (s - spd) * pxPerKt;
+    if(py < tapeY - 5 || py > tapeY + tapeH + 5) continue;
+    
+    const isStall = s < STALL_SPEED * SPD_FACTOR + 10;
+    ctx.fillStyle = isStall ? 'rgba(255,80,80,0.6)' : 'rgba(255,255,255,0.4)';
+    ctx.fillText(s, tapeX + 4, py + 3);
+    ctx.strokeStyle = isStall ? 'rgba(255,80,80,0.2)' : 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tapeX + tapeW - 6, py);
+    ctx.lineTo(tapeX + tapeW, py);
+    ctx.stroke();
+  }
+  ctx.restore();
+  
+  // Current speed pointer
+  ctx.fillStyle = 'rgba(0,200,255,0.8)';
+  ctx.beginPath();
+  ctx.moveTo(tapeX + tapeW, H/2);
+  ctx.lineTo(tapeX + tapeW + 6, H/2 - 4);
+  ctx.lineTo(tapeX + tapeW + 6, H/2 + 4);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// --- Altitude Tape on canvas ---
+function drawAltTape() {
+  const tapeX = viewMode === 'cockpit' ? W - 100 : W - 55;
+  const tapeH = Math.min(250, H * 0.35);
+  const tapeY = H/2 - tapeH/2;
+  const tapeW = 42;
+  
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(tapeX, tapeY, tapeW, tapeH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeRect(tapeX, tapeY, tapeW, tapeH);
+  
+  const alt = aircraft.y * ALT_FACTOR;
+  const pxPerFt = tapeH / 10000;
+  
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(tapeX, tapeY, tapeW, tapeH);
+  ctx.clip();
+  
+  ctx.font = '8px Orbitron';
+  ctx.textAlign = 'right';
+  
+  const stepSize = alt > 20000 ? 5000 : alt > 5000 ? 2000 : 500;
+  const baseAlt = Math.round(alt / stepSize) * stepSize;
+  
+  for(let a = baseAlt - stepSize * 8; a <= baseAlt + stepSize * 8; a += stepSize) {
+    if(a < 0) continue;
+    const py = H/2 - (a - alt) * pxPerFt;
+    if(py < tapeY - 5 || py > tapeY + tapeH + 5) continue;
+    
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillText(a >= 1000 ? (a/1000).toFixed(0) + 'k' : a, tapeX + tapeW - 4, py + 3);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tapeX, py);
+    ctx.lineTo(tapeX + 6, py);
+    ctx.stroke();
+  }
+  ctx.restore();
+  
+  // Current altitude pointer
+  ctx.fillStyle = 'rgba(0,255,140,0.8)';
+  ctx.beginPath();
+  ctx.moveTo(tapeX, H/2);
+  ctx.lineTo(tapeX - 6, H/2 - 4);
+  ctx.lineTo(tapeX - 6, H/2 + 4);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// --- Landing HUD overlays on canvas ---
+function drawLandingHUD() {
+  if(!currentDest) return;
+  const rz = currentDest.flightDist;
+  const distToRw = Math.max(1, rz - aircraft.z);
+  const idealGlide = 3 * Math.PI / 180;
+  const idealAlt = Math.tan(idealGlide) * distToRw;
+
+  // Glide slope diamond
+  const gsDev = (aircraft.y - idealAlt) / Math.max(1, idealAlt) * 100;
+  const gsY = H/2 + Math.max(-100, Math.min(100, gsDev * 2));
+
+  ctx.strokeStyle = gsDev > 30 || gsDev < -30 ? 'rgba(255,80,80,0.7)' : 'rgba(0,255,140,0.6)';
+  ctx.lineWidth = 2;
+  const gsX = W - 80;
+  ctx.beginPath();
+  ctx.moveTo(gsX, gsY - 8);
+  ctx.lineTo(gsX + 6, gsY);
+  ctx.lineTo(gsX, gsY + 8);
+  ctx.lineTo(gsX - 6, gsY);
+  ctx.closePath();
+  ctx.stroke();
+
+  // GS center reference
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(gsX - 12, H/2);
+  ctx.lineTo(gsX + 12, H/2);
+  ctx.stroke();
+
+  // Localizer (centerline deviation)
+  const locDev = aircraft.x * 5;
+  const locX = W/2 + Math.max(-100, Math.min(100, locDev));
+  const locY = H - 155;
+  ctx.strokeStyle = Math.abs(locDev) > 40 ? 'rgba(255,80,80,0.7)' : 'rgba(0,255,140,0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(locX - 6, locY);
+  ctx.lineTo(locX, locY - 8);
+  ctx.lineTo(locX + 6, locY);
+  ctx.lineTo(locX, locY + 8);
+  ctx.closePath();
+  ctx.stroke();
+
+  // LOC center reference
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(W/2, locY - 12);
+  ctx.lineTo(W/2, locY + 12);
+  ctx.stroke();
+
+  // Altitude & distance readout on canvas
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(10, H/2 - 35, 100, 70);
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(10, H/2 - 35, 100, 70);
+  ctx.font = '10px Orbitron';
+  ctx.fillStyle = 'rgba(0,255,140,0.8)';
+  ctx.textAlign = 'left';
+  ctx.fillText('RWY DIST', 16, H/2 - 20);
+  ctx.font = 'bold 16px Orbitron';
+  ctx.fillText((distToRw * 0.25).toFixed(1) + ' nm', 16, H/2 - 4);
+  ctx.font = '10px Orbitron';
+  ctx.fillStyle = 'rgba(255,180,0,0.8)';
+  ctx.fillText('GS DEV', 16, H/2 + 12);
+  ctx.font = 'bold 14px Orbitron';
+  ctx.fillText((gsDev > 0 ? '+' : '') + gsDev.toFixed(0), 16, H/2 + 28);
+}
+
+// --- Vignette ---
+function renderVignette() {
+  const vg = ctx.createRadialGradient(W/2, H/2, W*0.25, W/2, H/2, W*0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// =====================================================================
+// SECTION 13: ARTIFICIAL HORIZON INDICATOR
+// =====================================================================
+function drawAHI() {
+  const w = ahiCanvas.width, h = ahiCanvas.height;
+  const cx = w/2, cy = h/2, r = w/2 - 3;
+  ahiCtx.clearRect(0, 0, w, h);
+
+  ahiCtx.save();
+  ahiCtx.beginPath();
+  ahiCtx.arc(cx, cy, r, 0, Math.PI*2);
+  ahiCtx.clip();
+
+  // Rotated sky/ground
+  ahiCtx.save();
+  ahiCtx.translate(cx, cy);
+  ahiCtx.rotate(-aircraft.roll);
+  const pitchPx = aircraft.pitch * (r / 0.7);
+
+  // Sky
+  ahiCtx.fillStyle = '#1155aa';
+  ahiCtx.fillRect(-w, -w + pitchPx, w*2, w);
+  // Ground
+  ahiCtx.fillStyle = '#8B5A2B';
+  ahiCtx.fillRect(-w, pitchPx, w*2, w);
+  // Horizon line
+  ahiCtx.strokeStyle = '#ffffff';
+  ahiCtx.lineWidth = 2;
+  ahiCtx.beginPath();
+  ahiCtx.moveTo(-w, pitchPx);
+  ahiCtx.lineTo(w, pitchPx);
+  ahiCtx.stroke();
+
+  // Pitch ladder
+  ahiCtx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ahiCtx.fillStyle = 'rgba(255,255,255,0.5)';
+  ahiCtx.font = '7px monospace';
+  ahiCtx.textAlign = 'center';
+  ahiCtx.lineWidth = 1;
+  for(let deg = -30; deg <= 30; deg += 10) {
+    if(deg === 0) continue;
+    const y = pitchPx - deg * (r / 35);
+    const lw = Math.abs(deg) >= 20 ? 16 : 12;
+    ahiCtx.beginPath();
+    ahiCtx.moveTo(-lw, y);
+    ahiCtx.lineTo(lw, y);
+    ahiCtx.stroke();
+    ahiCtx.fillText(Math.abs(deg)+'', lw + 8, y + 3);
+  }
+  ahiCtx.restore();
+
+  // Fixed aircraft symbol
+  ahiCtx.strokeStyle = '#FFD700';
+  ahiCtx.lineWidth = 2.5;
+  ahiCtx.beginPath();
+  ahiCtx.moveTo(cx - 28, cy);
+  ahiCtx.lineTo(cx - 10, cy);
+  ahiCtx.stroke();
+  ahiCtx.beginPath();
+  ahiCtx.moveTo(cx + 10, cy);
+  ahiCtx.lineTo(cx + 28, cy);
+  ahiCtx.stroke();
+  ahiCtx.fillStyle = '#FFD700';
+  ahiCtx.beginPath();
+  ahiCtx.arc(cx, cy, 3, 0, Math.PI*2);
+  ahiCtx.fill();
+
+  // Bank angle marker at top
+  ahiCtx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ahiCtx.lineWidth = 1;
+  const bankR = r - 5;
+  for(let a of [-60,-45,-30,-20,-10,0,10,20,30,45,60]) {
+    const rad = (-90 + a) * Math.PI / 180;
+    const len = (a % 30 === 0) ? 8 : 5;
+    ahiCtx.beginPath();
+    ahiCtx.moveTo(cx + Math.cos(rad)*bankR, cy + Math.sin(rad)*bankR);
+    ahiCtx.lineTo(cx + Math.cos(rad)*(bankR-len), cy + Math.sin(rad)*(bankR-len));
+    ahiCtx.stroke();
+  }
+  // Current bank pointer
+  const bankAngle = (-90 - aircraft.roll * 180 / Math.PI) * Math.PI / 180;
+  ahiCtx.fillStyle = '#FFD700';
+  ahiCtx.beginPath();
+  const bpx = cx + Math.cos(bankAngle)*(bankR-2);
+  const bpy = cy + Math.sin(bankAngle)*(bankR-2);
+  ahiCtx.moveTo(bpx, bpy);
+  ahiCtx.lineTo(bpx + Math.cos(bankAngle + 2.5)*6, bpy + Math.sin(bankAngle + 2.5)*6);
+  ahiCtx.lineTo(bpx + Math.cos(bankAngle - 2.5)*6, bpy + Math.sin(bankAngle - 2.5)*6);
+  ahiCtx.closePath();
+  ahiCtx.fill();
+
+  ahiCtx.restore();
+
+  // Border
+  ahiCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ahiCtx.lineWidth = 2;
+  ahiCtx.beginPath();
+  ahiCtx.arc(cx, cy, r, 0, Math.PI*2);
+  ahiCtx.stroke();
+}
+
+// =====================================================================
+// SECTION 14: HUD UPDATE
+// =====================================================================
+function updateHUD() {
+  if(!currentDest) return;
+  const alt = Math.round(aircraft.y * ALT_FACTOR);
+  const spd = Math.round(aircraft.speed * SPD_FACTOR);
+  const hdg = (((aircraft.yaw * 180 / Math.PI) % 360) + 360) % 360;
+  const vs = Math.round(aircraft.vSpeed);
+  const distRemain = Math.max(0, currentDest.flightDist - aircraft.z);
+  const totalRings = rings.length;
+  const prog = Math.min(100, Math.round((aircraft.z / currentDest.flightDist) * 100));
+
+  document.getElementById('hudAlt').textContent = alt.toLocaleString();
+  document.getElementById('hudSpd').textContent = spd;
+  document.getElementById('hudVS').textContent = 'VS: ' + (vs >= 0 ? '+' : '') + vs + ' fpm';
+  document.getElementById('hudThr').textContent = 'THR: ' + Math.round(aircraft.throttle * 100) + '%';
+  document.getElementById('hudHdg').textContent = hdg.toFixed(0).padStart(3, '0') + '°';
+  document.getElementById('hudDist').textContent = 'DIST: ' + (distRemain * 0.25).toFixed(1) + ' nm';
+  document.getElementById('hudRings').textContent = ringsHit + '/' + totalRings;
+  document.getElementById('hudProg').textContent = prog + '% complete';
+  document.getElementById('hudComfort').textContent = Math.round(passengerComfort) + '%';
+  document.getElementById('hudDest').textContent = 'DEST: ' + currentDest.city.toUpperCase() + ' ' + currentDest.code;
+
+  // Comfort bar
+  const cBar = document.getElementById('comfortBar');
+  cBar.style.width = passengerComfort + '%';
+  if(passengerComfort > 60) cBar.style.background = 'linear-gradient(90deg,#00ff8c,#00ccff)';
+  else if(passengerComfort > 30) cBar.style.background = 'linear-gradient(90deg,#ffaa00,#ff6600)';
+  else cBar.style.background = 'linear-gradient(90deg,#ff3333,#cc0000)';
+
+  // VS color
+  const vsEl = document.getElementById('hudVS');
+  vsEl.className = vs < -500 ? 'text-red-400 text-[9px] font-raj' : vs < -200 ? 'text-amber-400 text-[9px] font-raj' : 'text-white/30 text-[9px] font-raj';
+
+  // Speed color
+  const spdEl = document.getElementById('hudSpd');
+  if(spd < STALL_SPEED * SPD_FACTOR + 10) spdEl.className = 'font-orbit text-2xl font-bold text-red-400 anim-blink';
+  else spdEl.className = 'font-orbit text-2xl font-bold text-cyan-400';
+
+  // Bearing to destination
+  const dx = -aircraft.x;
+  const dz = currentDest.flightDist - aircraft.z;
+  const brg = (((Math.atan2(dx, dz) * 180 / Math.PI) % 360) + 360) % 360;
+  document.getElementById('hudBrg').textContent = 'BRG: ' + brg.toFixed(0).padStart(3, '0') + '°';
+
+  // Stall warning
+  const stallW = document.getElementById('stallWarn');
+  if(aircraft.speed < STALL_SPEED * 1.1) stallW.classList.remove('hidden');
+  else stallW.classList.add('hidden');
+
+  // AHI
+  drawAHI();
+}
+
+// =====================================================================
+// SECTION 15: UI SCREENS
+// =====================================================================
+function showLounge() {
+  // Pick random destination
+  currentDest = DESTINATIONS[Math.floor(Math.random() * DESTINATIONS.length)];
+  const n = currentDest.npc;
+  document.getElementById('npcEmoji').textContent = n.emoji;
+  document.getElementById('npcName').textContent = n.name;
+  document.getElementById('npcTrait').textContent = n.trait;
+  document.getElementById('npcDialogue').innerHTML = n.dialogue;
+  document.getElementById('flightDest').textContent = currentDest.city + ', ' + currentDest.country;
+  document.getElementById('flightCode').textContent = currentDest.code + ' / ' + currentDest.icao;
+  document.getElementById('flightDist').textContent = Math.round(currentDest.flightDist * 0.25) + ' nm';
+  document.getElementById('loungeScreen').classList.remove('hidden');
+  document.getElementById('loungeScreen').style.opacity = '1';
+  document.getElementById('hudOverlay').classList.add('hidden');
+  document.getElementById('resultScreen').classList.add('hidden');
+  document.getElementById('resultScreen').style.display = 'none';
+  gameState = 'PASSENGER_REQUEST';
+}
+
+function startFlight() {
+  if(!audioCtx) initAudio();
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+  // Reset aircraft
+  aircraft.x = 0; aircraft.y = 200; aircraft.z = 0;
+  aircraft.pitch = 0; aircraft.roll = 0; aircraft.yaw = 0;
+  aircraft.speed = 4.5; aircraft.throttle = 0.7; aircraft.vSpeed = 0;
+  passengerComfort = 100;
+  ringsHit = 0; ringsMissed = 0;
+  shakeAmount = 0; ringFlash = 0; flightTimer = 0;
+  touchdownData = null; hasLanded = false;
+
+  initClouds();
+  initStars();
+  initRings();
+
+  // Transition
+  document.getElementById('loungeScreen').style.opacity = '0';
+  setTimeout(() => {
+    document.getElementById('loungeScreen').classList.add('hidden');
+    document.getElementById('hudOverlay').classList.remove('hidden');
+    document.getElementById('landingAlert').classList.add('hidden');
+    document.getElementById('hudPhase').textContent = 'EN ROUTE';
+    document.getElementById('hudPhase').className = 'text-emerald-400 font-orbit text-[10px] tracking-wider';
+    gameState = 'FLIGHT_SIMULATION';
+  }, 500);
+}
+
+function showResults(success, reason) {
+  const rs = document.getElementById('resultScreen');
+  rs.classList.remove('hidden');
+  rs.style.display = 'flex';
+
+  document.getElementById('resultIcon').textContent = success ? '🛬' : '💥';
+  document.getElementById('resultTitle').textContent = success ? 'FLIGHT COMPLETE' : 'CRASH REPORT';
+  document.getElementById('resultTitle').className = 'font-orbit text-2xl font-black tracking-wider ' + (success ? 'text-white' : 'text-red-400');
+
+  const gradeEl = document.getElementById('resultGrade');
+  if(success && touchdownData) {
+    gradeEl.textContent = touchdownData.grade;
+    const gColors = { 'A+':'text-emerald-400 text-glow','A':'text-green-400','B':'text-cyan-400','C':'text-amber-400','D':'text-orange-400','F':'text-red-400' };
+    gradeEl.className = 'font-orbit text-6xl font-black mt-2 ' + (gColors[touchdownData.grade] || 'text-white');
+  } else {
+    gradeEl.textContent = '✖';
+    gradeEl.className = 'font-orbit text-6xl font-black mt-2 text-red-500 text-glow-red';
+  }
+
+  let detailsHTML = '';
+  const mkRow = (label, value, color='text-white/70') => `<div class="flex justify-between items-center glass rounded-lg px-3 py-1.5"><span class="text-white/40 text-xs font-orbit">${label}</span><span class="${color} text-sm font-bold font-raj">${value}</span></div>`;
+
+  detailsHTML += mkRow('DESTINATION', currentDest.city + ', ' + currentDest.country, 'text-emerald-400');
+  detailsHTML += mkRow('AIRPORT', currentDest.code + ' / ' + currentDest.icao, 'text-cyan-400');
+  detailsHTML += mkRow('FLIGHT TIME', formatTime(flightTimer), 'text-white/80');
+
+  if(success && touchdownData) {
+    detailsHTML += mkRow('TOUCHDOWN V/S', touchdownData.vRate + ' fpm', touchdownData.vRate < 200 ? 'text-emerald-400' : 'text-amber-400');
+    detailsHTML += mkRow('TOUCHDOWN SPEED', touchdownData.speed + ' kts', 'text-cyan-400');
+    detailsHTML += mkRow('CENTERLINE DEV', touchdownData.cDev + ' m', 'text-white/80');
+    detailsHTML += mkRow('RINGS HIT', touchdownData.ringsHit + '/' + rings.length, touchdownData.ringsHit === rings.length ? 'text-emerald-400' : 'text-amber-400');
+    detailsHTML += mkRow('PAX COMFORT', touchdownData.comfort + '%', touchdownData.comfort > 60 ? 'text-emerald-400' : 'text-red-400');
+    detailsHTML += mkRow('TOTAL SCORE', touchdownData.score + ' pts', 'text-amber-400 font-bold');
+  } else {
+    detailsHTML += mkRow('CAUSE', reason, 'text-red-400');
+    detailsHTML += mkRow('ALTITUDE', Math.round(aircraft.y * ALT_FACTOR).toLocaleString() + ' ft', 'text-white/60');
+    detailsHTML += mkRow('SPEED', Math.round(aircraft.speed * SPD_FACTOR) + ' kts', 'text-white/60');
+    detailsHTML += mkRow('RINGS HIT', ringsHit + '/' + rings.length, 'text-amber-400');
+  }
+
+  document.getElementById('resultDetails').innerHTML = detailsHTML;
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return m + ':' + sec.toString().padStart(2, '0');
+}
+
+// =====================================================================
+// SECTION 16: EVENT HANDLERS
+// =====================================================================
+document.getElementById('acceptBtn').addEventListener('click', startFlight);
+document.getElementById('flyAgainBtn').addEventListener('click', () => {
+  document.getElementById('resultScreen').style.display = 'none';
+  document.getElementById('resultScreen').classList.add('hidden');
+  showLounge();
+});
+
+// =====================================================================
+// SECTION 17: BACKGROUND RENDER (for lounge/result screens)
+// =====================================================================
+function renderBackground() {
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#050510');
+  bg.addColorStop(0.4, '#0a1020');
+  bg.addColorStop(0.7, '#0f1830');
+  bg.addColorStop(1, '#0a0a15');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Animated stars for menu
+  stars.forEach(s => {
+    const alpha = 0.2 + 0.5 * (0.5 + 0.5*Math.sin(gameTime*0.8 + s.t));
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.fillRect(W/2 + s.ax * W * 0.45, s.ay * H * 0.6, 1.2, 1.2);
+  });
+
+  // Horizon glow
+  const hg = ctx.createRadialGradient(W/2, H*0.75, 0, W/2, H*0.75, W*0.6);
+  hg.addColorStop(0, 'rgba(0,100,180,0.08)');
+  hg.addColorStop(0.5, 'rgba(0,60,120,0.03)');
+  hg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Vignette
+  renderVignette();
+}
+
+// =====================================================================
+// SECTION 18: HEADING TAPE ON CANVAS (drawn during flight)
+// =====================================================================
+function drawHeadingTape() {
+  const tapeW = Math.min(320, W * 0.3);
+  const tapeH = 22;
+  const tapeX = W/2 - tapeW/2;
+  const tapeY = H - 175;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(tapeX, tapeY, tapeW, tapeH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeRect(tapeX, tapeY, tapeW, tapeH);
+
+  const heading = (((aircraft.yaw * 180 / Math.PI) % 360) + 360) % 360;
+  const pxPerDeg = 3;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(tapeX + 1, tapeY, tapeW - 2, tapeH);
+  ctx.clip();
+
+  ctx.font = '9px Orbitron';
+  ctx.textAlign = 'center';
+
+  for(let deg = Math.floor(heading - 60); deg <= Math.ceil(heading + 60); deg++) {
+    const d = ((deg % 360) + 360) % 360;
+    const px = W/2 + (deg - heading) * pxPerDeg;
+    if(px < tapeX - 10 || px > tapeX + tapeW + 10) continue;
+
+    if(d % 10 === 0) {
+      const labels = {0:'N',90:'E',180:'S',270:'W',45:'NE',135:'SE',225:'SW',315:'NW'};
+      const label = labels[d] || d.toString();
+      const isCardinal = d % 90 === 0;
+      ctx.fillStyle = isCardinal ? 'rgba(0,255,140,0.8)' : 'rgba(255,255,255,0.5)';
+      ctx.font = isCardinal ? 'bold 10px Orbitron' : '8px Orbitron';
+      ctx.fillText(label, px, tapeY + 15);
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, tapeY + 1);
+      ctx.lineTo(px, tapeY + 5);
+      ctx.stroke();
+    } else if(d % 5 === 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, tapeY + 1);
+      ctx.lineTo(px, tapeY + 3);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Center pointer
+  ctx.fillStyle = 'rgba(255,200,0,0.8)';
+  ctx.beginPath();
+  ctx.moveTo(W/2, tapeY);
+  ctx.lineTo(W/2 - 4, tapeY - 5);
+  ctx.lineTo(W/2 + 4, tapeY - 5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// =====================================================================
+// SECTION 19: MAIN GAME LOOP
+// =====================================================================
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+  gameTime += dt;
+
+  switch(gameState) {
+    case 'PASSENGER_REQUEST':
+      renderBackground();
+      break;
+
+    case 'FLIGHT_SIMULATION':
+      updatePhysics(dt);
+      updateClouds();
+      checkRings(dt);
+      checkStateTransitions();
+      updateAudio();
+      render();
+      drawHeadingTape();
+      updateHUD();
+      break;
+
+    case 'LANDING_PHASE':
+      updatePhysics(dt);
+      updateClouds();
+      updateAudio();
+      render();
+      drawHeadingTape();
+      updateHUD();
+      break;
+
+    case 'FLIGHT_LOG_LOGISTICS':
+      renderBackground();
+      break;
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// =====================================================================
+// SECTION 20: INITIALIZATION
+// =====================================================================
+initStars();
+showLounge();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
